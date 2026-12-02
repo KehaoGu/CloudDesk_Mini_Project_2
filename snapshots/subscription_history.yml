@@ -1,0 +1,24 @@
+version: 2
+snapshots:
+  - name: subscription_history
+    description: >
+      SCD Type 2 history at one row per observed subscription version,
+      including changes to plan, seats, MRR and status.
+    relation: ref('stg_subscriptions')
+    config:
+      schema: history
+      strategy: timestamp
+      unique_key: subscription_id
+      updated_at: updated_at
+    columns:
+      - name: dbt_scd_id
+        description: dbt-generated version identifier.
+        data_tests:
+          - unique:
+              config:
+                meta:
+                  annotation: Duplicate version IDs would make an individual historical subscription version ambiguous.
+      - name: dbt_valid_from
+        description: Source update timestamp used as the start of the observed version.
+      - name: dbt_valid_to
+        description: End of the version validity interval. Null marks the current version.

@@ -1,0 +1,109 @@
+version: 2
+models:
+- name: stg_accounts
+  description: One row per source account. Industry can be unknown.
+  columns:
+  - name: account_id
+    description: Source account identifier.
+    data_tests:
+    - unique:
+        config:
+          meta:
+            annotation: Duplicate accounts would multiply account rows and inflate ticket counts joined by account.
+    - not_null:
+        config:
+          meta:
+            annotation: Accounts without keys could not be matched to users, subscriptions or tickets.
+  - name: industry
+    description: Trimmed industry label. Blank values become null.
+  - name: region_code
+    description: Uppercase region label.
+- name: stg_subscriptions
+  description: One row per source subscription with normalized plan and status.
+  columns:
+  - name: subscription_id
+    description: Source subscription identifier and snapshot business key.
+    data_tests:
+    - unique:
+        config:
+          meta:
+            annotation: Multiple rows for the snapshot business key would make subscription history ambiguous.
+    - not_null:
+        config:
+          meta:
+            annotation: A missing snapshot key would prevent matching a subscription to its prior version.
+  - name: account_id
+    description: Owning account identifier.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('stg_accounts')
+          field: account_id
+        config:
+          meta:
+            annotation: Subscriptions without a matching account would be omitted from the account mart and understate
+              MRR.
+  - name: updated_at
+    description: Source update timestamp used for snapshot version detection.
+    data_tests:
+    - not_null:
+        config:
+          meta:
+            annotation: Without an update timestamp dbt cannot reliably detect new versions using the timestamp
+              strategy.
+  - name: subscription_status
+    description: Normalized status used to determine whether MRR is active.
+    data_tests:
+    - not_null:
+        config:
+          meta:
+            annotation: A missing status would silently exclude the subscription from active MRR.
+    - accepted_values:
+        arguments:
+          values:
+          - active
+          - churned
+        config:
+          meta:
+            annotation: Unexpected subscription statuses would silently drop recurring revenue from the active MRR
+              calculation.
+- name: stg_users
+  description: One row per source user. Blank last-login dates become null.
+  columns:
+  - name: user_id
+    description: Source user identifier.
+    data_tests:
+    - unique:
+        config:
+          meta:
+            annotation: Duplicate users would inflate the user count in dim_account.
+  - name: account_id
+    description: Owning account identifier.
+    data_tests:
+    - relationships:
+        arguments:
+          to: ref('stg_accounts')
+          field: account_id
+        config:
+          meta:
+            annotation: An unmatched user would disappear from the account-level user count.
+  - name: last_login_on
+    description: Most recent login date recorded in the extract, if present.
+- name: stg_tickets
+  description: One row per support ticket with normalized priority, status and category.
+  columns:
+  - name: closed_at
+    description: Support ticket close timestamp. Open tickets have no close time.
+  - name: ticket_priority
+    description: Normalized priority label.
+    data_tests:
+    - accepted_values:
+        arguments:
+          values:
+          - low
+          - medium
+          - high
+          - urgent
+        config:
+          meta:
+            annotation: Inconsistent priority labels would split totals for the same priority in support reports.

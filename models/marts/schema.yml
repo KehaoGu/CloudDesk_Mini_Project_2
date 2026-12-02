@@ -1,0 +1,79 @@
+version: 2
+models:
+- name: dim_account
+  description: One row per account. Current account attributes, user count and active subscription metrics.
+  columns:
+  - name: account_id
+    description: Dimension key and join column for ticket reporting.
+    data_tests:
+    - unique:
+        config:
+          meta:
+            annotation: A duplicated dimension key would multiply fact rows when support reports segment tickets
+              by account.
+    - not_null:
+        config:
+          meta:
+            annotation: An account without a dimension key could not be linked to tickets.
+  - name: active_mrr
+    description: Sum of MRR from subscriptions with active status. Zero when none are active.
+  - name: user_count
+    description: Count of users associated with the account in the extract.
+  - name: active_subscription_count
+    description: Count of subscriptions with active status in the extract.
+- name: fct_tickets
+  description: One row per support ticket. Use for ticket volume, backlog and elapsed hours to closure.
+  columns:
+  - name: ticket_id
+    description: Fact table key.
+    data_tests:
+    - unique:
+        config:
+          meta:
+            annotation: Duplicate ticket IDs would inflate ticket volume and bias average resolution time.
+    - not_null:
+        config:
+          meta:
+            annotation: A ticket without its identifier would be untraceable to the source.
+  - name: account_id
+    description: Foreign key to dim_account.
+    data_tests:
+    - not_null:
+        config:
+          meta:
+            annotation: Tickets with no owning account would be missing from account and region reports.
+    - relationships:
+        arguments:
+          to: ref('dim_account')
+          field: account_id
+        config:
+          meta:
+            annotation: Orphan tickets would disappear from inner joins to dim_account or appear with missing account
+              attributes.
+  - name: opened_at
+    description: Timestamp when the ticket was opened.
+    data_tests:
+    - not_null:
+        config:
+          meta:
+            annotation: Missing opening times would remove tickets from time trends and prevent elapsed-hour calculations.
+  - name: ticket_status
+    description: Normalized support ticket status.
+    data_tests:
+    - not_null:
+        config:
+          meta:
+            annotation: A missing status would leave tickets out of both open backlog and completed-ticket totals.
+    - accepted_values:
+        arguments:
+          values:
+          - open
+          - resolved
+          - closed
+        config:
+          meta:
+            annotation: Unexpected statuses would make backlog and completed-ticket filters incomplete.
+  - name: resolution_hours
+    description: Elapsed hours between opening and closure. Open tickets have null resolution hours.
+  - name: ticket_count
+    description: Constant one at ticket grain. Sum to count tickets.

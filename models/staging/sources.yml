@@ -1,0 +1,18 @@
+version: 2
+sources:
+  - name: clouddesk_raw
+    schema: "{{ target.schema }}_raw"
+    description: CloudDesk CSV extracts loaded as raw DuckDB tables by dbt seed.
+    tables:
+      - name: accounts
+        identifier: mp2_accounts
+        description: One account per row.
+      - name: subscriptions
+        identifier: mp2_subscriptions
+        description: One subscription per row, with the latest recorded values.
+      - name: users
+        identifier: mp2_users
+        description: One user per row.
+      - name: tickets
+        identifier: mp2_tickets
+        description: One support ticket per row.
